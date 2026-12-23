@@ -46,8 +46,8 @@ jobs:
           applicationId 'a.b'
           minSdk 26
           targetSdk 34
-          versionCode 5
-          versionName '5.0'
+          versionCode 6
+          versionName '6.0'
           }
           compileOptions{
           sourceCompatibility JavaVersion.VERSION_17
@@ -102,7 +102,7 @@ jobs:
           import android.content.res.ColorStateList;
           import android.database.Cursor;
           import android.graphics.*;
-          import android.graphics.drawable.BitmapDrawable;
+          import android.graphics.drawable.*;
           import android.media.*;
           import android.net.Uri;
           import android.os.*;
@@ -117,13 +117,12 @@ jobs:
             SharedPreferences sp;
             LinearLayout root,list;
             EditText inp;
-            TextView logo;
-            ImageView logoImg;
-            Button bType,bDate,bTime,bImg,bRing,bIntv;
-            String curType="短期",curImg="",curRing="",curDate="",curTime="",ringTarget="NEW",imgTarget="";
+            TextView title;
+            Button bStart,bEnd,bTime,bImg,bRing,bIntv;
+            String curStart="",curEnd="",curTime="",curImg="",curRing="",ringTarget="NEW",imgTarget="";
             int curIntv=-1;
             Calendar pick=Calendar.getInstance();
-            static final int R_IMG=101,R_BG=102,R_LOGO=103,R_RING=104,R_FILE=105,R_TASK_IMG=106;
+            static final int R_IMG=101,R_BG=102,R_BTN_BG=103,R_RING=104,R_FILE=105,R_TASK_IMG=106;
 
             protected void onCreate(Bundle s){
               super.onCreate(s);
@@ -133,7 +132,7 @@ jobs:
               if(checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED)pm.add(Manifest.permission.READ_CALENDAR);
               if(!pm.isEmpty())requestPermissions(pm.toArray(new String[0]),1);
               Svc.go(this);St.schedDaily(this);St.schedAll(this);
-              curDate=df("yyyy-MM-dd");curTime=df("HH:mm");
+              curStart=df("yyyy-MM-dd");curEnd=curStart;curTime=df("HH:mm");
               build();handleIntent(getIntent());
             }
 
@@ -144,23 +143,35 @@ jobs:
 
             void build(){
               root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(D(8),D(8),D(8),D(8));
-              LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-              logoImg=new ImageView(this);logoImg.setLayoutParams(new LinearLayout.LayoutParams(D(34),D(34)));top.addView(logoImg);
-              logo=new TextView(this);logo.setText("日常提醒");logo.setTextSize(19);logo.setPadding(D(6),0,D(6),0);top.addView(logo);
-              root.addView(top);
+              title=new TextView(this);title.setText("日常提醒");title.setTextSize(19);title.setPadding(D(4),D(4),D(4),D(8));root.addView(title);
 
               inp=new EditText(this);inp.setHint("输入待办标题，例如：交电费");root.addView(inp);
 
               LinearLayout r1=new LinearLayout(this);
-              bType=B("类型:"+curType,v->{curType=curType.equals("短期")?"长期":"短期";bType.setText("类型:"+curType);});
-              bDate=B("日期:"+curDate,v->new DatePickerDialog(this,(vw,y,m,d)->{pick.set(Calendar.YEAR,y);pick.set(Calendar.MONTH,m);pick.set(Calendar.DAY_OF_MONTH,d);curDate=df("yyyy-MM-dd");bDate.setText("日期:"+curDate);},pick.get(Calendar.YEAR),pick.get(Calendar.MONTH),pick.get(Calendar.DAY_OF_MONTH)).show());
-              bTime=B("时间:"+curTime,v->new TimePickerDialog(this,(vw,h,m)->{pick.set(Calendar.HOUR_OF_DAY,h);pick.set(Calendar.MINUTE,m);pick.set(Calendar.SECOND,0);curTime=df("HH:mm");bTime.setText("时间:"+curTime);},pick.get(Calendar.HOUR_OF_DAY),pick.get(Calendar.MINUTE),true).show());
-              r1.addView(bType);r1.addView(bDate);r1.addView(bTime);root.addView(r1);
+              bStart=B("开始:"+curStart,v->new DatePickerDialog(this,(vw,y,m,d)->{
+                pick.set(Calendar.YEAR,y);pick.set(Calendar.MONTH,m);pick.set(Calendar.DAY_OF_MONTH,d);
+                curStart=df("yyyy-MM-dd");
+                if(curEnd.compareTo(curStart)<0)curEnd=curStart;
+                bStart.setText("开始:"+curStart);bEnd.setText("结束:"+curEnd);
+              },pick.get(Calendar.YEAR),pick.get(Calendar.MONTH),pick.get(Calendar.DAY_OF_MONTH)).show());
+              bEnd=B("结束:"+curEnd,v->new DatePickerDialog(this,(vw,y,m,d)->{
+                pick.set(Calendar.YEAR,y);pick.set(Calendar.MONTH,m);pick.set(Calendar.DAY_OF_MONTH,d);
+                curEnd=df("yyyy-MM-dd");
+                if(curEnd.compareTo(curStart)<0)curStart=curEnd;
+                bStart.setText("开始:"+curStart);bEnd.setText("结束:"+curEnd);
+              },pick.get(Calendar.YEAR),pick.get(Calendar.MONTH),pick.get(Calendar.DAY_OF_MONTH)).show());
+              bTime=B("时间:"+curTime,v->new TimePickerDialog(this,(vw,h,m)->{
+                pick.set(Calendar.HOUR_OF_DAY,h);pick.set(Calendar.MINUTE,m);pick.set(Calendar.SECOND,0);
+                curTime=df("HH:mm");bTime.setText("时间:"+curTime);
+              },pick.get(Calendar.HOUR_OF_DAY),pick.get(Calendar.MINUTE),true).show());
+              r1.addView(bStart);r1.addView(bEnd);r1.addView(bTime);root.addView(r1);
 
               LinearLayout r2=new LinearLayout(this);
               bImg=B("图片:无",v->{imgTarget="NEW";pickImage(R_IMG);});
               bRing=B("铃声:默认",v->pickRing(R_RING,"NEW"));
-              bIntv=B("重复弹窗:默认",v->prompt("未完成重复弹窗间隔(分钟，0=不重复)",String.valueOf(curIntv<0?St.getIntv(this):curIntv),x->{try{int n=Integer.parseInt(x.trim());if(n<0)n=0;curIntv=n;bIntv.setText("重复弹窗:"+n+"分");}catch(Exception e){toast("请输入数字");}}));
+              bIntv=B("重复弹窗:默认",v->prompt("未完成重复弹窗间隔(分钟，0=不重复)",String.valueOf(curIntv<0?St.getIntv(this):curIntv),x->{
+                try{int n=Integer.parseInt(x.trim());if(n<0)n=0;curIntv=n;bIntv.setText("重复弹窗:"+n+"分");}catch(Exception e){toast("请输入数字");}
+              }));
               r2.addView(bImg);r2.addView(bRing);r2.addView(bIntv);root.addView(r2);
 
               LinearLayout r3=new LinearLayout(this);
@@ -170,9 +181,9 @@ jobs:
               root.addView(r3);
 
               LinearLayout r4=new LinearLayout(this);
-              r4.addView(B("UI与主题",v->uiSettings()));
+              r4.addView(B("外观与按钮设置",v->uiSettings()));
               r4.addView(B("全局设置",v->globalSettings()));
-              r4.addView(B("清空已完成",v->{St.clearDone(this);showList();}));
+              r4.addView(B("清理过期/已完成",v->{St.clearDone(this);showList();}));
               root.addView(r4);
 
               ScrollView sv=new ScrollView(this);list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);sv.addView(list);
@@ -183,19 +194,19 @@ jobs:
             void addTask(){
               String t=inp.getText().toString().trim().replace("|"," ").replace("\n"," ");
               if(t.isEmpty()){toast("请输入标题");return;}
-              if(curType.equals("短期")){
+              if(curStart.equals(curEnd)&&curStart.equals(St.today())){
                 try{
                   SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.CHINA);
-                  Date d=f.parse(curDate+" "+curTime);
+                  Date d=f.parse(curStart+" "+curTime);
                   if(d!=null&&d.getTime()<=System.currentTimeMillis()){
                     Calendar c=Calendar.getInstance();c.add(Calendar.MINUTE,1);pick=c;
-                    curDate=df("yyyy-MM-dd");curTime=df("HH:mm");
-                    bDate.setText("日期:"+curDate);bTime.setText("时间:"+curTime);
+                    curStart=df("yyyy-MM-dd");curEnd=curStart;curTime=df("HH:mm");
+                    bStart.setText("开始:"+curStart);bEnd.setText("结束:"+curEnd);bTime.setText("时间:"+curTime);
                     toast("时间已过，已改为1分钟后");
                   }
                 }catch(Exception e){}
               }
-              St.add(this,t,curType,curDate,curTime,curImg,curRing,curIntv);
+              St.add(this,t,curStart,curEnd,curTime,curImg,curRing,curIntv);
               inp.setText("");curImg="";curRing="";curIntv=-1;
               bImg.setText("图片:无");bRing.setText("铃声:默认");bIntv.setText("重复弹窗:默认");
               showList();askExact();
@@ -207,16 +218,26 @@ jobs:
               if(list==null)return;
               list.removeAllViews();
               List<String[]> all=St.load(this);
+              String td=St.today();
               for(int i=all.size()-1;i>=0;i--){
                 final String[] a=all.get(i);
-                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,D(4),0,D(4));
-                boolean pend=St.isPending(this,a);
-                CheckBox cb=new CheckBox(this);cb.setChecked(!pend);
-                cb.setOnCheckedChangeListener((v,ch)->{St.done(this,a[0],ch);showList();});
+                boolean future=td.compareTo(a[2])<0;
+                boolean expired=td.compareTo(a[3])>0;
+                boolean doneToday=td.equals(a[5]);
+                boolean pend=!future&&!expired&&!doneToday;
+                LinearLayout row=new LinearLayout(this);row.setTag("card");row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(D(6),D(6),D(6),D(6));
+                CheckBox cb=new CheckBox(this);cb.setChecked(doneToday||expired);cb.setEnabled(!future&&!expired);
+                cb.setOnCheckedChangeListener((v,ch)->{
+                  if(ch&&pend)St.done(this,a[0],true);
+                  else if(!ch&&doneToday)St.done(this,a[0],false);
+                  showList();
+                });
                 row.addView(cb);
                 LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);
                 TextView tv=new TextView(this);
-                tv.setText(a[1]+" ["+a[2]+"]\n"+a[3]+" "+a[4]+(a[8].equals("-1")?"":" 重复"+a[8]+"分"));
+                String range=a[2].equals(a[3])?a[2]:a[2]+" ~ "+a[3];
+                String status=future?" [未开始]":expired?" [已结束]":doneToday?" [今日已完成]":" [今日待办]";
+                tv.setText(a[1]+status+"\n"+range+" "+a[4]+(a[8].equals("-1")?"":" 重复"+a[8]+"分"));
                 tv.setTextSize(14);col.addView(tv);
                 if(!a[6].isEmpty()){
                   ImageView iv=new ImageView(this);iv.setLayoutParams(new LinearLayout.LayoutParams(D(72),D(48)));iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -232,14 +253,29 @@ jobs:
             void viewImg(String u){ImageView iv=new ImageView(this);iv.setAdjustViewBounds(true);try{iv.setImageURI(Uri.parse(u));}catch(Exception e){}new AlertDialog.Builder(this).setView(iv).setPositiveButton("关闭",null).show();}
 
             void editTask(final String[] a){
-              String[] ops={"修改标题","修改日期","修改时间","切换类型("+a[2]+")","更换铃声","修改重复弹窗间隔("+a[8]+")","更换图片","清除图片","删除"};
+              String[] ops={"修改标题","修改开始日期","修改结束日期","修改时间","更换铃声","修改重复弹窗间隔("+a[8]+")","更换图片","清除图片","删除"};
               new AlertDialog.Builder(this).setTitle(a[1]).setItems(ops,(d,w)->{
                 if(w==0)prompt("修改标题",a[1],x->{St.upd(this,a[0],1,x.replace("|"," "));showList();});
-                else if(w==1)new DatePickerDialog(this,(vw,y,m,dd)->{String nd=String.format(Locale.CHINA,"%04d-%02d-%02d",y,m+1,dd);St.upd(this,a[0],3,nd);St.schedOne(this,a[0]);showList();},Integer.parseInt(a[3].substring(0,4)),Integer.parseInt(a[3].substring(5,7))-1,Integer.parseInt(a[3].substring(8,10))).show();
-                else if(w==2)new TimePickerDialog(this,(vw,h,m)->{String nt=String.format(Locale.CHINA,"%02d:%02d",h,m);St.upd(this,a[0],4,nt);St.schedOne(this,a[0]);showList();},Integer.parseInt(a[4].substring(0,2)),Integer.parseInt(a[4].substring(3,5)),true).show();
-                else if(w==3){St.upd(this,a[0],2,a[2].equals("短期")?"长期":"短期");St.schedOne(this,a[0]);showList();}
+                else if(w==1)new DatePickerDialog(this,(vw,y,m,dd)->{
+                  String nd=String.format(Locale.CHINA,"%04d-%02d-%02d",y,m+1,dd);
+                  St.upd(this,a[0],2,nd);
+                  if(nd.compareTo(a[3])>0)St.upd(this,a[0],3,nd);
+                  St.schedOne(this,a[0]);showList();
+                },Integer.parseInt(a[2].substring(0,4)),Integer.parseInt(a[2].substring(5,7))-1,Integer.parseInt(a[2].substring(8,10))).show();
+                else if(w==2)new DatePickerDialog(this,(vw,y,m,dd)->{
+                  String nd=String.format(Locale.CHINA,"%04d-%02d-%02d",y,m+1,dd);
+                  St.upd(this,a[0],3,nd);
+                  if(nd.compareTo(a[2])<0)St.upd(this,a[0],2,nd);
+                  St.schedOne(this,a[0]);showList();
+                },Integer.parseInt(a[3].substring(0,4)),Integer.parseInt(a[3].substring(5,7))-1,Integer.parseInt(a[3].substring(8,10))).show();
+                else if(w==3)new TimePickerDialog(this,(vw,h,m)->{
+                  String nt=String.format(Locale.CHINA,"%02d:%02d",h,m);
+                  St.upd(this,a[0],4,nt);St.schedOne(this,a[0]);showList();
+                },Integer.parseInt(a[4].substring(0,2)),Integer.parseInt(a[4].substring(3,5)),true).show();
                 else if(w==4)pickRing(R_RING,a[0]);
-                else if(w==5)prompt("重复弹窗间隔(分钟，0=不重复)",a[8].equals("-1")?String.valueOf(St.getIntv(this)):a[8],x->{try{int n=Integer.parseInt(x.trim());if(n<0)n=0;St.upd(this,a[0],8,String.valueOf(n));St.schedOne(this,a[0]);showList();}catch(Exception e){toast("请输入数字");}});
+                else if(w==5)prompt("重复弹窗间隔(分钟，0=不重复)",a[8].equals("-1")?String.valueOf(St.getIntv(this)):a[8],x->{
+                  try{int n=Integer.parseInt(x.trim());if(n<0)n=0;St.upd(this,a[0],8,String.valueOf(n));St.schedOne(this,a[0]);showList();}catch(Exception e){toast("请输入数字");}
+                });
                 else if(w==6){imgTarget=a[0];pickImage(R_TASK_IMG);}
                 else if(w==7){St.upd(this,a[0],6,"");showList();}
                 else if(w==8){St.del(this,a[0]);St.cancel(this,a[0]);showList();}
@@ -251,21 +287,34 @@ jobs:
               final List<String[]> evs=new ArrayList<>();
               Cursor c=null;
               try{
-                c=getContentResolver().query(CalendarContract.Events.CONTENT_URI,new String[]{CalendarContract.Events.TITLE,CalendarContract.Events.DTSTART,CalendarContract.Events.DESCRIPTION,CalendarContract.Events.EVENT_LOCATION},null,null,CalendarContract.Events.DTSTART+" ASC");
+                c=getContentResolver().query(CalendarContract.Events.CONTENT_URI,
+                  new String[]{CalendarContract.Events.TITLE,CalendarContract.Events.DTSTART,CalendarContract.Events.DTEND,CalendarContract.Events.ALL_DAY},
+                  null,null,CalendarContract.Events.DTSTART+" ASC");
                 long now=System.currentTimeMillis()-86400000L;
                 while(c!=null&&c.moveToNext()&&evs.size()<60){
-                  long st=c.getLong(1);if(st<now)continue;
+                  long st=c.isNull(1)?0:c.getLong(1);if(st<now)continue;
+                  long en=c.isNull(2)?st:c.getLong(2);
+                  boolean allDay=c.getInt(3)==1;
                   String t=c.getString(0);if(t==null||t.trim().isEmpty())t="日历日程";
-                  evs.add(new String[]{t,String.valueOf(st)});
+                  SimpleDateFormat fd=new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA);
+                  SimpleDateFormat ft=new SimpleDateFormat("HH:mm",Locale.CHINA);
+                  String sd=fd.format(new Date(st));
+                  String ed=fd.format(new Date(allDay&&en>st?en-60000L:Math.max(st,en)));
+                  String tm=allDay?String.format(Locale.CHINA,"%02d:%02d",St.dh(this),St.dm(this)):ft.format(new Date(st));
+                  evs.add(new String[]{t,sd,ed,tm});
                 }
               }catch(Exception e){}finally{if(c!=null)c.close();}
               if(evs.isEmpty()){toast("没有未来日程");return;}
               final boolean[] sel=new boolean[evs.size()];String[] labels=new String[evs.size()];
-              SimpleDateFormat f=new SimpleDateFormat("MM-dd HH:mm",Locale.CHINA);
-              for(int i=0;i<evs.size();i++){labels[i]=f.format(new Date(Long.parseLong(evs.get(i)[1])))+" "+evs.get(i)[0];sel[i]=true;}
+              for(int i=0;i<evs.size();i++){labels[i]=evs.get(i)[1]+" "+(evs.get(i)[1].equals(evs.get(i)[2])?"":"~"+evs.get(i)[2]+" ")+evs.get(i)[3]+" "+evs.get(i)[0];sel[i]=true;}
               new AlertDialog.Builder(this).setTitle("选择要导入的日历日程").setMultiChoiceItems(labels,sel,(d,w,b)->sel[w]=b)
-              .setPositiveButton("导入",(d,w)->{int n=0;for(int i=0;i<evs.size();i++)if(sel[i]){Date dt=new Date(Long.parseLong(evs.get(i)[1]));String date=new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA).format(dt);String time=new SimpleDateFormat("HH:mm",Locale.CHINA).format(dt);St.add(this,evs.get(i)[0],"短期",date,time,"","",-1);n++;}toast("已导入"+n+"条，点任务可改时间/铃声");showList();})
-              .setNegativeButton("取消",null).show();
+              .setPositiveButton("导入",(d,w)->{
+                int n=0;
+                for(int i=0;i<evs.size();i++)if(sel[i]){
+                  St.add(this,evs.get(i)[0],evs.get(i)[1],evs.get(i)[2],evs.get(i)[3],"","",-1);n++;
+                }
+                toast("已导入"+n+"条，点任务可改日期/时间/铃声");showList();
+              }).setNegativeButton("取消",null).show();
             }
 
             void importNotes(){
@@ -286,12 +335,17 @@ jobs:
               for(String s:ls){s=s.trim().replace("|"," ");if(!s.isEmpty())ok.add(s);}
               if(ok.isEmpty()){toast("没有可导入内容");return;}
               new AlertDialog.Builder(this).setTitle("确认导入"+ok.size()+"条待办").setMessage(t.length()>400?t.substring(0,400)+"...":t)
-              .setPositiveButton("导入",(d,w)->{String dd=df("yyyy-MM-dd"),tt=df("HH:mm");for(String s:ok)St.add(this,s,"短期",dd,tt,"","",-1);toast("已导入，点击任务可调时间/铃声");showList();})
-              .setNegativeButton("取消",null).show();
+              .setPositiveButton("导入",(d,w)->{
+                String dd=curStart,tt=curTime;
+                for(String s:ok)St.add(this,s,dd,dd,tt,"","",-1);
+                toast("已导入，点击任务可调日期/时间/铃声");showList();
+              }).setNegativeButton("取消",null).show();
             }
 
             void handleIntent(Intent i){
-              if(i!=null&&Intent.ACTION_SEND.equals(i.getAction())&&"text/plain".equals(i.getType())){String t=i.getStringExtra(Intent.EXTRA_TEXT);if(t!=null)importText(t);}
+              if(i!=null&&Intent.ACTION_SEND.equals(i.getAction())&&"text/plain".equals(i.getType())){
+                String t=i.getStringExtra(Intent.EXTRA_TEXT);if(t!=null)importText(t);
+              }
             }
             protected void onNewIntent(Intent i){super.onNewIntent(i);handleIntent(i);}
 
@@ -300,7 +354,12 @@ jobs:
             void promptView(String title,EditText e,CB cb){new AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("保存",(d,w)->cb.on(e.getText().toString())).setNegativeButton("取消",null).show();}
 
             void globalSettings(){
-              String[] items={"每日打开提醒时间: "+String.format(Locale.CHINA,"%02d:%02d",St.dh(this),St.dm(this)),"默认未完成弹窗间隔(分钟): "+St.getIntv(this),"默认铃声: "+(sp.getString("gring","").isEmpty()?"系统闹钟":sp.getString("gring","").equals("silent")?"静音":"已自定义"),"振动: "+(sp.getBoolean("vib",true)?"开":"关")};
+              String[] items={
+                "每日打开提醒时间: "+String.format(Locale.CHINA,"%02d:%02d",St.dh(this),St.dm(this)),
+                "默认未完成弹窗间隔(分钟): "+St.getIntv(this),
+                "默认铃声: "+(sp.getString("gring","").isEmpty()?"系统闹钟":sp.getString("gring","").equals("silent")?"静音":"已自定义"),
+                "振动: "+(sp.getBoolean("vib",true)?"开":"关")
+              };
               new AlertDialog.Builder(this).setTitle("全局设置").setItems(items,(d,w)->{
                 if(w==0)new TimePickerDialog(this,(vw,h,m)->{sp.edit().putInt("dh",h).putInt("dm",m).commit();St.schedDaily(this);},St.dh(this),St.dm(this),true).show();
                 else if(w==1)prompt("默认重复弹窗间隔(分钟，0=不重复)",""+St.getIntv(this),x->{try{int n=Integer.parseInt(x.trim());if(n<0)n=0;sp.edit().putInt("gintv",n).commit();}catch(Exception e){}});
@@ -310,25 +369,56 @@ jobs:
             }
 
             void uiSettings(){
-              String[] items={"背景色("+sp.getString("bgc","#FFF8E7")+")","按钮颜色("+sp.getString("btnc","#4CAF50")+")","文字颜色("+sp.getString("txtc","#222222")+")","选择背景图片","清除背景图片","选择顶部Logo/图标","清除Logo","预设默认","预设暗色","预设护眼"};
-              new AlertDialog.Builder(this).setTitle("UI与主题设置").setItems(items,(d,w)->{
+              String[] items={
+                "页面背景色("+sp.getString("bgc","#FFF8E7")+")",
+                "选择页面背景图",
+                "清除页面背景图",
+                "按钮背景色("+sp.getString("btnc","#4CAF50")+")",
+                "选择按钮背景图",
+                "清除按钮背景图",
+                "按钮圆角半径("+sp.getInt("btnrad",12)+"dp，0方/8小圆/20大圆/50胶囊)",
+                "按钮文字颜色("+sp.getString("btntc","#FFFFFF")+")",
+                "任务/标题文字颜色("+sp.getString("txtc","#222222")+")",
+                "卡片/输入框底色("+sp.getString("cardc","#F5FFFFFF")+")",
+                "预设：默认方角",
+                "预设：圆角护眼",
+                "预设：胶囊暗色",
+                "恢复默认"
+              };
+              new AlertDialog.Builder(this).setTitle("外观与按钮设置").setItems(items,(d,w)->{
                 if(w==0)promptColor("bgc","#FFF8E7");
-                else if(w==1)promptColor("btnc","#4CAF50");
-                else if(w==2)promptColor("txtc","#222222");
-                else if(w==3){imgTarget="BG";pickImage(R_BG);}
-                else if(w==4){sp.edit().remove("bgi").commit();applyTheme();}
-                else if(w==5){imgTarget="LOGO";pickImage(R_LOGO);}
-                else if(w==6){sp.edit().remove("logo").commit();applyTheme();}
-                else if(w==7)applyPreset("#FFF8E7","#4CAF50","#222222");
-                else if(w==8)applyPreset("#121212","#BB86FC","#FFFFFF");
-                else if(w==9)applyPreset("#E8F5E9","#388E3C","#1B5E20");
+                else if(w==1){imgTarget="BG";pickImage(R_BG);}
+                else if(w==2){sp.edit().remove("bgi").commit();applyTheme();}
+                else if(w==3)promptColor("btnc","#4CAF50");
+                else if(w==4){imgTarget="BTNBG";pickImage(R_BTN_BG);}
+                else if(w==5){sp.edit().remove("btnbg").commit();applyTheme();}
+                else if(w==6)prompt("按钮圆角半径(dp，0=方形，8=小圆，20=大圆，50=胶囊)",String.valueOf(sp.getInt("btnrad",12)),x->{
+                  try{int n=Integer.parseInt(x.trim());if(n<0)n=0;sp.edit().putInt("btnrad",n).commit();applyTheme();}catch(Exception e){toast("请输入数字");}
+                });
+                else if(w==7)promptColor("btntc","#FFFFFF");
+                else if(w==8)promptColor("txtc","#222222");
+                else if(w==9)promptColor("cardc","#F5FFFFFF");
+                else if(w==10)applyPreset("#FFF8E7","#4CAF50","#FFFFFF","#222222","#F5FFFFFF",0);
+                else if(w==11)applyPreset("#E8F5E9","#2E7D32","#FFFFFF","#1B5E20","#F0FFFFFF",20);
+                else if(w==12)applyPreset("#121212","#BB86FC","#000000","#FFFFFF","#33FFFFFF",50);
+                else if(w==13){sp.edit().clear().commit();applyTheme();}
               }).show();
             }
-            void applyPreset(String bg,String bc,String tc){sp.edit().putString("bgc",bg).putString("btnc",bc).putString("txtc",tc).remove("bgi").remove("logo").commit();applyTheme();}
-            void promptColor(String k,String def){EditText e=new EditText(this);e.setText(sp.getString(k,def));promptView("输入颜色HEX(如#4CAF50)",e,x->{try{Color.parseColor(x.trim());sp.edit().putString(k,x.trim()).commit();applyTheme();}catch(Exception ex){toast("颜色格式不对");}});}
+
+            void applyPreset(String bg,String bc,String btc,String tc,String cc,int rad){
+              sp.edit().putString("bgc",bg).putString("btnc",bc).putString("btntc",btc).putString("txtc",tc).putString("cardc",cc).putInt("btnrad",rad).remove("bgi").remove("btnbg").commit();
+              applyTheme();
+            }
+            void promptColor(String k,String def){
+              EditText e=new EditText(this);e.setText(sp.getString(k,def));
+              promptView("输入颜色HEX(如#4CAF50)",e,x->{try{Color.parseColor(x.trim());sp.edit().putString(k,x.trim()).commit();applyTheme();}catch(Exception ex){toast("颜色格式不对");}});
+            }
 
             void pickImage(int req){try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),req);}catch(Exception e){toast("无法打开图片选择");}}
-            void pickRing(int req,String target){ringTarget=target;try{Intent i=new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_ALARM);i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"选择提醒铃声");i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true);startActivityForResult(i,req);}catch(Exception e){toast("无法选择铃声");}}
+            void pickRing(int req,String target){
+              ringTarget=target;
+              try{Intent i=new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_ALARM);i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"选择提醒铃声");i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true);startActivityForResult(i,req);}catch(Exception e){toast("无法选择铃声");}
+            }
 
             protected void onActivityResult(int req,int res,Intent data){
               super.onActivityResult(req,res,data);
@@ -342,7 +432,7 @@ jobs:
                 String s=u!=null?u.toString():"silent";
                 if("NEW".equals(ringTarget)){curRing=s;bRing.setText("铃声:"+(s.equals("silent")?"静音":"已选"));}
                 else if("GLOBAL".equals(ringTarget)){sp.edit().putString("gring",s).commit();}
-                else {St.upd(this,ringTarget,7,s);St.schedOne(this,ringTarget);showList();}
+                else{St.upd(this,ringTarget,7,s);St.schedOne(this,ringTarget);showList();}
                 return;
               }
               Uri u=data.getData();if(u==null)return;
@@ -350,29 +440,85 @@ jobs:
               if(req==R_IMG){curImg=u.toString();bImg.setText("图片:已选");}
               else if(req==R_TASK_IMG){St.upd(this,imgTarget,6,u.toString());showList();}
               else if(req==R_BG){sp.edit().putString("bgi",u.toString()).commit();applyTheme();}
-              else if(req==R_LOGO){sp.edit().putString("logo",u.toString()).commit();applyTheme();}
+              else if(req==R_BTN_BG){sp.edit().putString("btnbg",u.toString()).commit();applyTheme();}
             }
 
             void applyTheme(){
-              int bg=Color.parseColor(sp.getString("bgc","#FFF8E7")),bc=Color.parseColor(sp.getString("btnc","#4CAF50")),tc=Color.parseColor(sp.getString("txtc","#222222"));
+              int bg=Color.parseColor(sp.getString("bgc","#FFF8E7"));
+              int tc=Color.parseColor(sp.getString("txtc","#222222"));
               root.setBackgroundColor(bg);
-              String bgi=sp.getString("bgi","");if(!bgi.isEmpty()){Bitmap bm=loadBmp(Uri.parse(bgi),1080);if(bm!=null)root.setBackground(new BitmapDrawable(getResources(),bm));}
-              String lg=sp.getString("logo","");if(!lg.isEmpty()){try{logoImg.setImageURI(Uri.parse(lg));logoImg.setVisibility(View.VISIBLE);}catch(Exception e){logoImg.setVisibility(View.GONE);}}else logoImg.setVisibility(View.GONE);
-              logo.setTextColor(tc);logo.setText("日常提醒");
+              String bgi=sp.getString("bgi","");
+              if(!bgi.isEmpty()){
+                Bitmap bm=loadBmp(Uri.parse(bgi),1080);
+                if(bm!=null)root.setBackground(new BitmapDrawable(getResources(),bm));
+              }
+              title.setTextColor(tc);
               try{inp.setBackgroundColor(Color.argb(220,255,255,255));inp.setTextColor(Color.BLACK);}catch(Exception e){}
-              tint(root,bc,tc);
+              styleTree(root,tc);
             }
 
-            void tint(View v,int bc,int tc){
-              if(v instanceof CheckBox){((CheckBox)v).setTextColor(tc);((CheckBox)v).setButtonTintList(ColorStateList.valueOf(bc));}
-              else if(v instanceof Button){((Button)v).setTextColor(Color.WHITE);v.setBackgroundTintList(ColorStateList.valueOf(bc));}
-              else if(v instanceof TextView&&v!=inp&&v!=logo){((TextView)v).setTextColor(tc);}
-              if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)tint(g.getChildAt(i),bc,tc);}
+            void styleTree(View v,int tc){
+              int bc=Color.parseColor(sp.getString("btnc","#4CAF50"));
+              int btnTc=Color.parseColor(sp.getString("btntc","#FFFFFF"));
+              int cardc=Color.parseColor(sp.getString("cardc","#F5FFFFFF"));
+              int rad=D(sp.getInt("btnrad",12));
+              if(v instanceof Button)styleBtn((Button)v,bc,btnTc,rad);
+              else if(v instanceof CheckBox){((CheckBox)v).setTextColor(tc);((CheckBox)v).setButtonTintList(ColorStateList.valueOf(bc));}
+              else if(v instanceof TextView&&v!=inp&&v!=title){((TextView)v).setTextColor(tc);}
+              if("card".equals(v.getTag())){
+                GradientDrawable g=new GradientDrawable();g.setColor(cardc);g.setCornerRadius(rad);v.setBackground(g);
+              }
+              if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)styleTree(g.getChildAt(i),tc);}
             }
 
-            Bitmap loadBmp(Uri uri,int max){try{BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;InputStream is=getContentResolver().openInputStream(uri);BitmapFactory.decodeStream(is,null,o);if(is!=null)is.close();int sc=1;while(o.outWidth/sc>max||o.outHeight/sc>max)sc*=2;BitmapFactory.Options o2=new BitmapFactory.Options();o2.inSampleSize=sc;InputStream is2=getContentResolver().openInputStream(uri);Bitmap b=BitmapFactory.decodeStream(is2,null,o2);if(is2!=null)is2.close();return b;}catch(Exception e){return null;}}
+            void styleBtn(Button b,int bc,int btnTc,int rad){
+              String btnImg=sp.getString("btnbg","");
+              boolean set=false;
+              if(!btnImg.isEmpty()){
+                Bitmap bm=loadBmp(Uri.parse(btnImg),400);
+                if(bm!=null){
+                  if(rad>0)bm=roundBmp(bm,rad);
+                  BitmapDrawable bd=new BitmapDrawable(getResources(),bm);
+                  bd.setGravity(Gravity.FILL);
+                  b.setBackground(bd);set=true;
+                }
+              }
+              if(!set){
+                GradientDrawable g=new GradientDrawable();g.setColor(bc);g.setCornerRadius(rad);b.setBackground(g);
+              }
+              b.setTextColor(btnTc);b.setAllCaps(false);b.setPadding(D(10),D(6),D(10),D(6));
+            }
 
-            protected void onResume(){super.onResume();try{((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(2001);}catch(Exception e){}Svc.go(this);showList();}
+            Bitmap roundBmp(Bitmap src,float rad){
+              try{
+                int w=src.getWidth(),h=src.getHeight();
+                Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+                Canvas cv=new Canvas(out);
+                Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+                Path path=new Path();
+                path.addRoundRect(new RectF(0,0,w,h),rad,rad,Path.Direction.CW);
+                cv.clipPath(path);
+                cv.drawBitmap(src,0,0,p);
+                return out;
+              }catch(Exception e){return src;}
+            }
+
+            Bitmap loadBmp(Uri uri,int max){
+              try{
+                BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+                InputStream is=getContentResolver().openInputStream(uri);BitmapFactory.decodeStream(is,null,o);if(is!=null)is.close();
+                int sc=1;while(o.outWidth/sc>max||o.outHeight/sc>max)sc*=2;
+                BitmapFactory.Options o2=new BitmapFactory.Options();o2.inSampleSize=sc;
+                InputStream is2=getContentResolver().openInputStream(uri);Bitmap b=BitmapFactory.decodeStream(is2,null,o2);if(is2!=null)is2.close();
+                return b;
+              }catch(Exception e){return null;}
+            }
+
+            protected void onResume(){
+              super.onResume();
+              try{((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(2001);}catch(Exception e){}
+              Svc.go(this);showList();
+            }
 
             public static class St {
               static SharedPreferences sp(Context c){return c.getSharedPreferences("dr",0);}
@@ -380,6 +526,7 @@ jobs:
               static int dm(Context c){return sp(c).getInt("dm",0);}
               static int getIntv(Context c){return sp(c).getInt("gintv",0);}
               static String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA).format(new Date());}
+
               static List<String[]> load(Context c){
                 List<String[]> l=new ArrayList<>();
                 String raw=sp(c).getString("tasks","");
@@ -387,72 +534,168 @@ jobs:
                 if(raw.isEmpty())return l;
                 for(String r:raw.split("\n")){
                   String[] a=r.split("\\|",-1);
-                  if(a.length==9)l.add(a);
-                  else if(a.length==6)l.add(new String[]{a[0],a[1],a[2],a[3],a[4],a[5],"","","-1"});
+                  if(a.length==9){
+                    if(a[2].equals("长期")||a[2].equals("短期")){
+                      String end=a[2].equals("长期")?"2099-12-31":a[3];
+                      String dd=a[5].equals("1")?a[3]:(a[5].equals("0")?"":a[5]);
+                      l.add(new String[]{a[0],a[1],a[3],end,a[4],dd,a[6],a[7],a[8]});
+                    }else l.add(a);
+                  }else if(a.length==6){
+                    String end=a[2].equals("长期")?"2099-12-31":a[3];
+                    String dd=a[5].equals("1")?a[3]:"";
+                    l.add(new String[]{a[0],a[1],a[3],end,a[4],dd,"","","-1"});
+                  }
                 }
                 return l;
               }
+
               static void save(Context c,List<String[]> l){
                 StringBuilder b=new StringBuilder();
                 for(String[] a:l){for(int i=0;i<9;i++){if(i>0)b.append("|");b.append(a[i]);}b.append("\n");}
                 sp(c).edit().putString("tasks",b.toString()).commit();
               }
-              static boolean isPending(Context c,String[] a){
-                if(a[2].equals("长期"))return !a[5].equals(today());
-                return a[5].equals("0");
+
+              static boolean isTodayPending(Context c,String[] a){
+                String td=today();
+                if(td.compareTo(a[2])<0||td.compareTo(a[3])>0)return false;
+                return !td.equals(a[5]);
               }
-              static void add(Context c,String title,String type,String date,String time,String img,String ring,int intv){
+
+              static void add(Context c,String title,String start,String end,String time,String img,String ring,int intv){
                 List<String[]> l=load(c);
                 String id=""+System.currentTimeMillis()+(int)(Math.random()*1000);
-                l.add(new String[]{id,title,type,date,time,"0",img!=null?img:"",ring!=null?ring:"",String.valueOf(intv)});
+                l.add(new String[]{id,title,start,end,time,"",img!=null?img:"",ring!=null?ring:"",String.valueOf(intv)});
                 save(c,l);schedOne(c,id);Svc.go(c);
               }
-              static void upd(Context c,String id,int idx,String val){List<String[]> l=load(c);for(String[] a:l)if(a[0].equals(id))a[idx]=val;save(c,l);Svc.go(c);}
-              static void del(Context c,String id){List<String[]> l=load(c);for(int i=l.size()-1;i>=0;i--)if(l.get(i)[0].equals(id))l.remove(i);save(c,l);Svc.go(c);}
-              static void clearDone(Context c){List<String[]> l=load(c);for(int i=l.size()-1;i>=0;i--)if(l.get(i)[2].equals("短期")&&!isPending(c,l.get(i)))l.remove(i);save(c,l);Svc.go(c);}
+
+              static void upd(Context c,String id,int idx,String val){
+                List<String[]> l=load(c);
+                for(String[] a:l)if(a[0].equals(id))a[idx]=val;
+                save(c,l);Svc.go(c);
+              }
+
+              static void del(Context c,String id){
+                List<String[]> l=load(c);
+                for(int i=l.size()-1;i>=0;i--)if(l.get(i)[0].equals(id))l.remove(i);
+                save(c,l);Svc.go(c);
+              }
+
+              static void clearDone(Context c){
+                List<String[]> l=load(c);String td=today();
+                for(int i=l.size()-1;i>=0;i--){
+                  String[] a=l.get(i);
+                  if(td.compareTo(a[3])>0)l.remove(i);
+                }
+                save(c,l);Svc.go(c);
+              }
+
               static void done(Context c,String id,boolean d){
                 List<String[]> l=load(c);String[] target=null;
-                for(String[] a:l)if(a[0].equals(id)){target=a;a[5]=d?today():"0";}
+                for(String[] a:l)if(a[0].equals(id)){target=a;a[5]=d?today():"";}
                 save(c,l);
-                if(target!=null){if(d){cancel(c,id);if(target[2].equals("长期"))afterDoneLong(c,target);}else schedOne(c,id);}
+                if(target!=null){
+                  if(d){
+                    cancel(c,id);
+                    if(today().compareTo(target[3])<0)schedNextDay(c,target);
+                  }else schedOne(c,id);
+                }
                 Svc.go(c);
               }
+
               static void nextDone(Context c){
                 List<String[]> l=load(c);String[] target=null;
-                for(String[] a:l)if(isPending(c,a)){target=a;a[5]=today();break;}
+                for(String[] a:l)if(isTodayPending(c,a)){target=a;a[5]=today();break;}
                 save(c,l);
-                if(target!=null){cancel(c,target[0]);if(target[2].equals("长期"))afterDoneLong(c,target);}
+                if(target!=null){
+                  cancel(c,target[0]);
+                  if(today().compareTo(target[3])<0)schedNextDay(c,target);
+                }
                 Svc.go(c);
               }
-              static long nextBase(String[] a){try{Date d=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.CHINA).parse(a[3]+" "+a[4]);return d!=null?d.getTime():0;}catch(Exception e){return 0;}}
-              static void schedAt(Context c,String id,long tm){
-                try{AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);Intent i=new Intent(c,AlarmRec.class).putExtra("id",id);PendingIntent pi=PendingIntent.getBroadcast(c,id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,tm,pi);else if(Build.VERSION.SDK_INT>=23)am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,tm,pi);else am.setExact(AlarmManager.RTC_WAKEUP,tm,pi);}catch(Exception e){}
+
+              static long parseTime(String s){
+                try{Date d=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.CHINA).parse(s);return d!=null?d.getTime():0;}catch(Exception e){return 0;}
               }
+
+              static int parseIntSafe(String s,int def){try{return Integer.parseInt(s);}catch(Exception e){return def;}}
+
+              static void schedNextDay(Context c,String[] a){
+                Calendar cal=Calendar.getInstance();cal.add(Calendar.DAY_OF_YEAR,1);
+                String nd=new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA).format(cal.getTime());
+                if(nd.compareTo(a[3])<=0)schedAt(c,a[0],parseTime(nd+" "+a[4]));
+              }
+
+              static void schedAt(Context c,String id,long tm){
+                try{
+                  AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+                  Intent i=new Intent(c,AlarmRec.class).putExtra("id",id);
+                  PendingIntent pi=PendingIntent.getBroadcast(c,id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+                  if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,tm,pi);
+                  else if(Build.VERSION.SDK_INT>=23)am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,tm,pi);
+                  else am.setExact(AlarmManager.RTC_WAKEUP,tm,pi);
+                }catch(Exception e){}
+              }
+
               static void sched(Context c,String[] a){
                 try{
-                  if(a[2].equals("长期")&&!isPending(c,a)){afterDoneLong(c,a);return;}
-                  if(!isPending(c,a))return;
-                  long tm=nextBase(a);if(tm==0)return;
-                  if(tm<=System.currentTimeMillis()){if(a[2].equals("长期")){while(tm<=System.currentTimeMillis())tm+=86400000L;}else return;}
+                  String td=today();
+                  if(td.compareTo(a[3])>0){cancel(c,a[0]);return;}
+                  String day;
+                  if(td.equals(a[5])){
+                    if(td.compareTo(a[3])>=0){cancel(c,a[0]);return;}
+                    Calendar cal=Calendar.getInstance();cal.add(Calendar.DAY_OF_YEAR,1);
+                    day=new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA).format(cal.getTime());
+                    if(day.compareTo(a[3])>0){cancel(c,a[0]);return;}
+                  }else if(td.compareTo(a[2])<0){
+                    day=a[2];
+                  }else{
+                    day=td;
+                  }
+                  long tm=parseTime(day+" "+a[4]);
+                  long now=System.currentTimeMillis();
+                  if(tm<=now){
+                    if(day.equals(td)){
+                      int iv=parseIntSafe(a[8],getIntv(c));
+                      if(iv>0)tm=now+iv*60000L;
+                      else if(td.compareTo(a[3])<0){
+                        Calendar cal=Calendar.getInstance();cal.add(Calendar.DAY_OF_YEAR,1);
+                        String nd=new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA).format(cal.getTime());
+                        if(nd.compareTo(a[3])<=0)tm=parseTime(nd+" "+a[4]);else{cancel(c,a[0]);return;}
+                      }else{cancel(c,a[0]);return;}
+                    }else{cancel(c,a[0]);return;}
+                  }
                   schedAt(c,a[0],tm);
                 }catch(Exception e){}
               }
+
               static void afterFire(Context c,String[] a){
-                long now=System.currentTimeMillis();int iv=Integer.parseInt(a[8]);if(iv<0)iv=getIntv(c);
+                long now=System.currentTimeMillis();
+                int iv=parseIntSafe(a[8],getIntv(c));
                 if(iv>0){schedAt(c,a[0],now+iv*60000L);return;}
-                if(a[2].equals("长期")){long b=nextBase(a);while(b<=now)b+=86400000L;schedAt(c,a[0],b);}
+                String td=today();
+                if(td.compareTo(a[3])<0)schedNextDay(c,a);
               }
-              static void afterDoneLong(Context c,String[] a){
-                long b=nextBase(a),now=System.currentTimeMillis();String td=today();
-                while(b<=now||new SimpleDateFormat("yyyy-MM-dd",Locale.CHINA).format(new Date(b)).equals(td))b+=86400000L;
-                schedAt(c,a[0],b);
-              }
+
               static void schedAll(Context c){for(String[] a:load(c))sched(c,a);}
               static void schedOne(Context c,String id){for(String[] a:load(c))if(a[0].equals(id)){sched(c,a);return;}}
-              static void cancel(Context c,String id){try{AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);PendingIntent pi=PendingIntent.getBroadcast(c,id.hashCode(),new Intent(c,AlarmRec.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);am.cancel(pi);}catch(Exception e){}}
-              static void snooze(Context c,String id,long ms){try{AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);Intent i=new Intent(c,AlarmRec.class).putExtra("id",id);PendingIntent pi=PendingIntent.getBroadcast(c,id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);am.set(AlarmManager.RTC_WAKEUP,System.currentTimeMillis()+ms,pi);}catch(Exception e){}}
+              static void cancel(Context c,String id){
+                try{AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);PendingIntent pi=PendingIntent.getBroadcast(c,id.hashCode(),new Intent(c,AlarmRec.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);am.cancel(pi);}catch(Exception e){}
+              }
+              static void snooze(Context c,String id,long ms){
+                try{AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);Intent i=new Intent(c,AlarmRec.class).putExtra("id",id);PendingIntent pi=PendingIntent.getBroadcast(c,id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);am.set(AlarmManager.RTC_WAKEUP,System.currentTimeMillis()+ms,pi);}catch(Exception e){}
+              }
               static void schedDaily(Context c){
-                try{AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);Intent i=new Intent(c,AlarmRec.class).setAction("DAILY");PendingIntent pi=PendingIntent.getBroadcast(c,2,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Calendar cal=Calendar.getInstance();cal.set(Calendar.HOUR_OF_DAY,dh(c));cal.set(Calendar.MINUTE,dm(c));cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);if(cal.getTimeInMillis()<=System.currentTimeMillis())cal.add(Calendar.DAY_OF_YEAR,1);if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);else if(Build.VERSION.SDK_INT>=23)am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);else am.setExact(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);}catch(Exception e){}
+                try{
+                  AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+                  Intent i=new Intent(c,AlarmRec.class).setAction("DAILY");
+                  PendingIntent pi=PendingIntent.getBroadcast(c,2,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+                  Calendar cal=Calendar.getInstance();
+                  cal.set(Calendar.HOUR_OF_DAY,dh(c));cal.set(Calendar.MINUTE,dm(c));cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);
+                  if(cal.getTimeInMillis()<=System.currentTimeMillis())cal.add(Calendar.DAY_OF_YEAR,1);
+                  if(Build.VERSION.SDK_INT>=31&&!am.canScheduleExactAlarms())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);
+                  else if(Build.VERSION.SDK_INT>=23)am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);
+                  else am.setExact(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);
+                }catch(Exception e){}
               }
             }
 
@@ -461,17 +704,18 @@ jobs:
                 if(i==null)return;
                 String act=i.getAction();
                 if("DONE_NEXT".equals(act)){St.nextDone(c);return;}
+                NotificationManager nm=(NotificationManager)c.getSystemService(NOTIFICATION_SERVICE);
                 if("DAILY".equals(act)){
-                  NotificationManager nm=(NotificationManager)c.getSystemService(NOTIFICATION_SERVICE);
+                  nm.createNotificationChannel(new NotificationChannel("d","每日打开提醒",NotificationManager.IMPORTANCE_DEFAULT));
                   PendingIntent op=PendingIntent.getActivity(c,0,new Intent(c,M.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                   Notification n=new Notification.Builder(c,"d").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("日常提醒").setContentText("点开记录今天要做的事（打开后自动消失）").setContentIntent(op).setAutoCancel(true).build();
                   nm.notify(2001,n);St.schedDaily(c);return;
                 }
                 String id=i.getStringExtra("id");if(id==null)return;
                 String[] task=null;for(String[] a:St.load(c))if(a[0].equals(id))task=a;
-                if(task==null||!St.isPending(c,task))return;
+                if(task==null||!St.isTodayPending(c,task))return;
+                nm.createNotificationChannel(new NotificationChannel("alarm","到点闹钟",NotificationManager.IMPORTANCE_HIGH));
                 try{c.startActivity(new Intent(c,AlarmAct.class).putExtra("id",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));}catch(Exception e){}
-                NotificationManager nm=(NotificationManager)c.getSystemService(NOTIFICATION_SERVICE);
                 Intent ai=new Intent(c,AlarmAct.class).putExtra("id",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 PendingIntent full=PendingIntent.getActivity(c,id.hashCode(),ai,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                 Notification.Builder b=new Notification.Builder(c,"alarm").setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("⏰ 提醒时间到").setContentText(task[1]).setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX).setOngoing(true).setFullScreenIntent(full,true).setContentIntent(full);
@@ -491,9 +735,12 @@ jobs:
                 String[] task=null;for(String[] a:St.load(this))if(a[0].equals(id))task=a;
                 if(task==null){finish();return;}
                 LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(D(30),D(30),D(30),D(30));l.setGravity(Gravity.CENTER);
-                TextView tv=new TextView(this);tv.setText("⏰ 提醒时间到\n\n"+task[1]);tv.setTextSize(22);tv.setGravity(Gravity.CENTER);l.addView(tv);
+                TextView tv=new TextView(this);
+                String range=task[2].equals(task[3])?task[2]:task[2]+" ~ "+task[3];
+                tv.setText("⏰ 提醒时间到\n\n"+task[1]+"\n"+range+" "+task[4]);
+                tv.setTextSize(20);tv.setGravity(Gravity.CENTER);l.addView(tv);
                 if(!task[6].isEmpty()){ImageView iv=new ImageView(this);iv.setLayoutParams(new LinearLayout.LayoutParams(D(220),D(160)));iv.setScaleType(ImageView.ScaleType.CENTER_CROP);try{iv.setImageURI(Uri.parse(task[6]));}catch(Exception e){}l.addView(iv);}
-                Button done=new Button(this);done.setText("完成任务");done.setOnClickListener(v->{St.done(this,id,true);stop();finish();});l.addView(done);
+                Button done=new Button(this);done.setText("今天完成");done.setOnClickListener(v->{St.done(this,id,true);stop();finish();});l.addView(done);
                 Button snz=new Button(this);snz.setText("稍后提醒(5分钟)");snz.setOnClickListener(v->{St.snooze(this,id,5*60000L);stop();finish();});l.addView(snz);
                 Button edit=new Button(this);edit.setText("打开App修改");edit.setOnClickListener(v->{startActivity(new Intent(this,M.class));stop();finish();});l.addView(edit);
                 setContentView(l);
@@ -536,10 +783,14 @@ jobs:
               public int onStartCommand(Intent i,int f,int id){upd();return START_STICKY;}
               Notification build(){
                 int n=0;StringBuilder sb=new StringBuilder();
-                for(String[] a:St.load(this))if(St.isPending(this,a)){n++;if(sb.length()<80)sb.append(a[1]).append("、");}
+                for(String[] a:St.load(this))if(St.isTodayPending(this,a)){n++;if(sb.length()<80)sb.append(a[1]).append("、");}
                 PendingIntent op=PendingIntent.getActivity(this,0,new Intent(this,M.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                 PendingIntent dp=PendingIntent.getBroadcast(this,1,new Intent(this,AlarmRec.class).setAction("DONE_NEXT"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-                Notification.Builder b=new Notification.Builder(this,"p").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(n>0?"还有 "+n+" 项未完成":"当前没有未完成待办").setContentText(n>0?sb.toString():"到点会响铃/弹窗提醒").setContentIntent(op).setOngoing(true).setOnlyAlertOnce(true);
+                Notification.Builder b=new Notification.Builder(this,"p")
+                  .setSmallIcon(android.R.drawable.ic_dialog_info)
+                  .setContentTitle(n>0?"今日还有 "+n+" 项未完成":"今日暂无未完成待办")
+                  .setContentText(n>0?sb.toString():"不同日期的任务会在当天提醒")
+                  .setContentIntent(op).setOngoing(true).setOnlyAlertOnce(true);
                 if(n>0)b.addAction(0,"完成下一项",dp);
                 return b.build();
               }
@@ -548,7 +799,11 @@ jobs:
             }
 
             public static class BootRec extends BroadcastReceiver {
-              public void onReceive(Context c,Intent i){if(i!=null&&Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())){St.schedAll(c);St.schedDaily(c);Svc.go(c);}}
+              public void onReceive(Context c,Intent i){
+                if(i!=null&&Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())){
+                  St.schedAll(c);St.schedDaily(c);Svc.go(c);
+                }
+              }
             }
           }
           EOF
