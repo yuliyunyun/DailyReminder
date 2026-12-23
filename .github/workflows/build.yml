@@ -1,157 +1,85 @@
-name: Build APK
-
-on:
-  workflow_dispatch:
-  push:
-
+name: B
+on: [push, workflow_dispatch]
 jobs:
-  build:
+  b:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
+        with: {distribution: temurin, java-version: '17'}
       - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools'
-
+        with: {packages: 'platforms;android-34 build-tools;34.0.0'}
       - uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.7'
-
-      - name: Generate project files
-        run: |
-          mkdir -p app/src/main/java/com/example/dailyreminder
-
+        with: {gradle-version: '8.7'}
+      - run: |
+          mkdir -p app/src/main/java/a/b
           cat > settings.gradle << 'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "DailyReminder"
-          include(":app")
+          pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}
+          dependencyResolutionManagement{repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS);repositories{google();mavenCentral()}}
+          rootProject.name="R";include(":app")
           EOF
-
           cat > build.gradle << 'EOF'
-          plugins {
-              id 'com.android.application' version '8.5.2' apply false
-              id 'org.jetbrains.kotlin.android' version '2.0.0' apply false
-          }
+          plugins{id 'com.android.application' version '8.5.2' apply false}
           EOF
-
-          cat > gradle.properties << 'EOF'
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=false
-          EOF
-
           cat > app/build.gradle << 'EOF'
-          plugins {
-              id 'com.android.application'
-              id 'org.jetbrains.kotlin.android'
-          }
-
-          android {
-              namespace 'com.example.dailyreminder'
-              compileSdk 34
-
-              defaultConfig {
-                  applicationId "com.example.dailyreminder"
-                  minSdk 26
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-
-              kotlinOptions {
-                  jvmTarget = '17'
-              }
-          }
+          plugins{id 'com.android.application'}
+          android{namespace 'a.b';compileSdk 34;defaultConfig{applicationId 'a.b';minSdk 26;targetSdk 34}}
           EOF
-
           cat > app/src/main/AndroidManifest.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
-              <application
-                  android:allowBackup="false"
-                  android:label="日常提醒"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-
-                  <service
-                      android:name=".ReminderService"
-                      android:exported="false"
-                      android:foregroundServiceType="specialUse">
-                      <property
-                          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                          android:value="daily reminder persistent notification" />
-                  </service>
-
-                  <receiver
-                      android:name=".DailyReminderReceiver"
-                      android:exported="false" />
-
-                  <receiver
-                      android:name=".BootReceiver"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.BOOT_COMPLETED" />
-                      </intent-filter>
-                  </receiver>
-
-                  <receiver
-                      android:name=".CompleteNextReceiver"
-                      android:exported="false" />
-
-              </application>
-          </manifest>
+          <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+          <application android:label="日常提醒" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+          <activity android:name=".M" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+          <service android:name=".M$S" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="reminder"/></service>
+          </application></manifest>
           EOF
-
-          cat > app/src/main/java/com/example/dailyreminder/TaskStore.kt << 'EOF'
-          package com.example.dailyreminder
-
-          import android.content.Context
-          import org.json.JSONArray
-          import org.json.JSONObject
-
-          data class TaskItem(
-              val id: Long,
-              val title: String,
-              val type: String,
-              val done: Boolean
-          )
-
-          object TaskStore {
-    
+          cat > app/src/main/java/a/b/M.java << 'EOF'
+          package a.b;
+          import android.app.*;import android.content.*;import android.os.*;import android.view.*;import android.widget.*;import java.util.*;
+          public class M extends Activity{
+          LinearLayout box;EditText in;String tp="短期";
+          public void onCreate(Bundle s){
+          super.onCreate(s);
+          if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
+          LinearLayout r=new LinearLayout(this);r.setOrientation(1);r.setPadding(30,30,30,30);
+          in=new EditText(this);in.setHint("输入任务内容");r.addView(in);
+          Button bt=new Button(this);bt.setText("类型:短期");bt.setOnClickListener(v->{tp=tp.equals("短期")?"长期":"短期";bt.setText("类型:"+tp);});r.addView(bt);
+          Button ba=new Button(this);ba.setText("添加任务");ba.setOnClickListener(v->{String t=in.getText().toString().trim();if(!t.isEmpty()){St.add(this,t,tp);in.setText("");show();}});r.addView(ba);
+          ScrollView sv=new ScrollView(this);box=new LinearLayout(this);box.setOrientation(1);sv.addView(box);r.addView(sv);setContentView(r);show();}
+          void show(){box.removeAllViews();for(String[] x:St.load(this)){CheckBox c=new CheckBox(this);c.setText(x[1]+" ["+x[2]+"]");c.setChecked(x[3].equals("1"));c.setOnCheckedChangeListener((v,ch)->{St.done(this,x[0],ch);show();});box.addView(c);}}
+          protected void onResume(){super.onResume();show();S.go(this);}
+          public static class St{
+          static SharedPreferences sp(Context c){return c.getSharedPreferences("d",0);}
+          public static List<String[]> load(Context c){List<String[]> l=new ArrayList<>();for(String r:sp(c).getString("t","").split("\n")){String[] a=r.split("\\|",4);if(a.length==4)l.add(a);}return l;}
+          public static void save(Context c,List<String[]> l){StringBuilder b=new StringBuilder();for(String[] a:l)b.append(a[0]).append("|").append(a[1]).append("|").append(a[2]).append("|").append(a[3]).append("\n");sp(c).edit().putString("t",b.toString()).commit();}
+          public static void add(Context c,String n,String y){List<String[]> l=load(c);l.add(new String[]{""+System.currentTimeMillis(),n,y,"0"});save(c,l);S.go(c);}
+          public static void done(Context c,String id,boolean d){List<String[]> l=load(c);for(String[] a:l)if(a[0].equals(id))a[3]=d?"1":"0";save(c,l);S.go(c);}
+          public static void next(Context c){List<String[]> l=load(c);for(String[] a:l)if(a[3].equals("0")){a[3]="1";break;}save(c,l);S.go(c);}}
+          public static class S extends Service{
+          Handler h=new Handler(Looper.getMainLooper());Runnable r=()->{upd();h.postDelayed(this.r,5000);};
+          public static void go(Context c){Intent i=new Intent(c,S.class);if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);}
+          public void onCreate(){
+          super.onCreate();NotificationManager nm=(NotificationManager)getSystemService("notification");
+          nm.createNotificationChannel(new NotificationChannel("p","未完成提醒",NotificationManager.IMPORTANCE_LOW));
+          nm.createNotificationChannel(new NotificationChannel("d","每日提醒",NotificationManager.IMPORTANCE_DEFAULT));
+          startForeground(1001,build());h.post(r);
+          Calendar c=Calendar.getInstance();c.set(11,8);c.set(12,0);c.set(13,0);if(c.getTimeInMillis()<=System.currentTimeMillis())c.add(6,1);
+          PendingIntent dp=PendingIntent.getForegroundService(this,2,new Intent(this,S.class).setAction("DAILY"),PendingIntent.FLAG_IMMUTABLE);
+          ((AlarmManager)getSystemService("alarm")).setInexactRepeating(AlarmManager.RTC_WAKEUP,c.getTimeInMillis(),AlarmManager.INTERVAL_DAY,dp);}
+          public int onStartCommand(Intent i,int f,int id){
+          if(i!=null){if("DONE".equals(i.getAction()))St.next(this);if("DAILY".equals(i.getAction())){PendingIntent op=PendingIntent.getActivity(this,0,new Intent(this,M.class),PendingIntent.FLAG_IMMUTABLE);((NotificationManager)getSystemService("notification")).notify(2001,new Notification.Builder(this,"d").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("日常提醒").setContentText("点开记录今天要做的事").setContentIntent(op).setAutoCancel(true).build());}}
+          upd();return START_STICKY;}
+          Notification build(){int n=0;StringBuilder sb=new StringBuilder();for(String[] a:St.load(this))if(a[3].equals("0")){n++;if(sb.length()<60)sb.append(a[1]).append("、");}
+          PendingIntent op=PendingIntent.getActivity(this,0,new Intent(this,M.class),PendingIntent.FLAG_IMMUTABLE);
+          PendingIntent dp=PendingIntent.getForegroundService(this,1,new Intent(this,S.class).setAction("DONE"),PendingIntent.FLAG_IMMUTABLE);
+          return new Notification.Builder(this,"p").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(n>0?"还有 "+n+" 项未完成":"今日任务已完成").setContentText(n>0?sb.toString():"打开日常提醒添加新任务").setContentIntent(op).setOngoing(true).addAction(0,"完成下一项",dp).build();}
+          void upd(){((NotificationManager)getSystemService("notification")).notify(1001,build());}
+          public IBinder onBind(Intent i){return null;}}}
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
