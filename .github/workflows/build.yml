@@ -1,7 +1,520 @@
-name: Test
-on: push
+name: Build APK
+on: [push, workflow_dispatch]
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "OK"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34;build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+      - run: |
+          mkdir -p app/src/main/java/a/b
+          cat > settings.gradle << 'EOF'
+          pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}
+          dependencyResolutionManagement{repositories{google();mavenCentral()}}
+          rootProject.name="DailyReminder"
+          include(":app")
+          EOF
+          cat > build.gradle << 'EOF'
+          plugins{id 'com.android.application' version '8.5.2' apply false}
+          EOF
+          cat > gradle.properties << 'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          EOF
+          cat > app/build.gradle << 'EOF'
+          plugins{id 'com.android.application'}
+          android{
+          namespace 'a.b'
+          compileSdk 34
+          defaultConfig{
+          applicationId 'a.b'
+          minSdk 26
+          targetSdk 34
+          versionCode 2
+          versionName '2.0'
+          }
+          compileOptions{
+          sourceCompatibility JavaVersion.VERSION_17
+          targetCompatibility JavaVersion.VERSION_17
+          }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+          <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+          <uses-permission android:name="android.permission.VIBRATE"/>
+          <uses-permission android:name="android.permission.WAKE_LOCK"/>
+          <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+          <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+          <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+          <application android:allowBackup="false" android:label="日常提醒" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+          <activity android:name=".M" android:exported="true">
+          <intent-filter>
+          <action android:name="android.intent.action.MAIN"/>
+          <category android:name="android.intent.category.LAUNCHER"/>
+          </intent-filter>
+          </activity>
+          <activity android:name=".M$AlarmAct" android:exported="false"/>
+          <service android:name=".M$S" android:exported="false" android:foregroundServiceType="specialUse">
+          <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="reminder"/>
+          </service>
+          <receiver android:name=".M$AlarmRec" android:exported="false"/>
+          <receiver android:name=".M$BootRec" android:exported="true">
+          <intent-filter>
+          <action android:name="android.intent.action.BOOT_COMPLETED"/>
+          </intent-filter>
+          </receiver>
+          </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/a/b/M.java << 'EOF'
+          package a.b;
+
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.PackageManager;
+          import android.media.*;
+          import android.net.Uri;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.view.*;
+          import android.view.WindowManager;
+          import android.widget.*;
+          import java.text.SimpleDateFormat;
+          import java.util.*;
+
+          public class M extends Activity {
+              LinearLayout box;
+              EditText in;
+              String type = "短期";
+              Calendar pick = Calendar.getInstance();
+
+              public void onCreate(Bundle s) {
+                  super.onCreate(s);
+                  if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+                  }
+                  if (Build.VERSION.SDK_INT >= 31) {
+                      try {
+                          AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                          if (!am.canScheduleExactAlarms()) {
+                              startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+                          }
+                      } catch (Exception e) {}
+                  }
+                  S.go(this);
+                  St.schedAll(this);
+
+                  LinearLayout r = new LinearLayout(this);
+                  r.setOrientation(LinearLayout.VERTICAL);
+                  r.setPadding(30, 30, 30, 30);
+
+                  in = new EditText(this);
+                  in.setHint("输入任务内容，例如：交电费");
+                  r.addView(in);
+
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+
+                  Button bt = new Button(this);
+                  bt.setText("类型:短期");
+                  bt.setOnClickListener(v -> {
+                      type = type.equals("短期") ? "长期" : "短期";
+                      bt.setText("类型:" + type);
+                  });
+                  row.addView(bt);
+
+                  Button bd = new Button(this);
+                  bd.setText("日期:" + df("yyyy-MM-dd"));
+                  bd.setOnClickListener(v -> {
+                      new DatePickerDialog(this, (view, y, m, d) -> {
+                          pick.set(Calendar.YEAR, y);
+                          pick.set(Calendar.MONTH, m);
+                          pick.set(Calendar.DAY_OF_MONTH, d);
+                          bd.setText("日期:" + df("yyyy-MM-dd"));
+                      }, pick.get(Calendar.YEAR), pick.get(Calendar.MONTH), pick.get(Calendar.DAY_OF_MONTH)).show();
+                  });
+                  row.addView(bd);
+
+                  Button btm = new Button(this);
+                  btm.setText("时间:" + df("HH:mm"));
+                  btm.setOnClickListener(v -> {
+                      new TimePickerDialog(this, (view, h, m) -> {
+                          pick.set(Calendar.HOUR_OF_DAY, h);
+                          pick.set(Calendar.MINUTE, m);
+                          pick.set(Calendar.SECOND, 0);
+                          btm.setText("时间:" + df("HH:mm"));
+                      }, pick.get(Calendar.HOUR_OF_DAY), pick.get(Calendar.MINUTE), true).show();
+                  });
+                  row.addView(btm);
+                  r.addView(row);
+
+                  Button ba = new Button(this);
+                  ba.setText("添加任务");
+                  ba.setOnClickListener(v -> {
+                      String t = in.getText().toString().trim().replace("|", " ").replace("\n", " ");
+                      if (!t.isEmpty()) {
+                          St.add(this, t, type, df("yyyy-MM-dd"), df("HH:mm"));
+                          in.setText("");
+                          showList();
+                      }
+                  });
+                  r.addView(ba);
+
+                  ScrollView sv = new ScrollView(this);
+                  box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  sv.addView(box);
+                  r.addView(sv);
+                  setContentView(r);
+                  showList();
+              }
+
+              String df(String p) {
+                  return new SimpleDateFormat(p, Locale.CHINA).format(pick.getTime());
+              }
+
+              void showList() {
+                  box.removeAllViews();
+                  for (String[] a : St.load(this)) {
+                      CheckBox cb = new CheckBox(this);
+                      cb.setText(a[1] + " [" + a[2] + "]\n" + a[3] + " " + a[4]);
+                      cb.setChecked(a[5].equals("1"));
+                      cb.setOnCheckedChangeListener((v, ch) -> {
+                          St.done(this, a[0], ch);
+                          showList();
+                      });
+                      box.addView(cb);
+                  }
+              }
+
+              protected void onResume() {
+                  super.onResume();
+                  if (box != null) showList();
+                  S.go(this);
+              }
+
+              public static class St {
+                  static SharedPreferences sp(Context c) {
+                      return c.getSharedPreferences("d", 0);
+                  }
+
+                  static List<String[]> load(Context c) {
+                      List<String[]> l = new ArrayList<>();
+                      for (String r : sp(c).getString("t", "").split("\n")) {
+                          String[] a = r.split("\\|", 6);
+                          if (a.length == 6) l.add(a);
+                      }
+                      return l;
+                  }
+
+                  static void save(Context c, List<String[]> l) {
+                      StringBuilder b = new StringBuilder();
+                      for (String[] a : l) {
+                          b.append(a[0]).append("|").append(a[1]).append("|").append(a[2]).append("|").append(a[3]).append("|").append(a[4]).append("|").append(a[5]).append("\n");
+                      }
+                      sp(c).edit().putString("t", b.toString()).commit();
+                  }
+
+                  static void add(Context c, String title, String type, String date, String time) {
+                      List<String[]> l = load(c);
+                      String id = "" + System.currentTimeMillis();
+                      l.add(new String[]{id, title, type, date, time, "0"});
+                      save(c, l);
+                      sched(c, id, title, type, date, time);
+                      S.go(c);
+                  }
+
+                  static void done(Context c, String id, boolean d) {
+                      List<String[]> l = load(c);
+                      for (String[] a : l) if (a[0].equals(id)) a[5] = d ? "1" : "0";
+                      save(c, l);
+                      S.go(c);
+                  }
+
+                  static void nextDone(Context c) {
+                      List<String[]> l = load(c);
+                      for (String[] a : l) {
+                          if (a[5].equals("0")) {
+                              a[5] = "1";
+                              break;
+                          }
+                      }
+                      save(c, l);
+                      S.go(c);
+                  }
+
+                  static void schedAll(Context c) {
+                      for (String[] a : load(c)) {
+                          if (a[5].equals("0")) sched(c, a[0], a[1], a[2], a[3], a[4]);
+                      }
+                  }
+
+                  static void sched(Context c, String id, String title, String type, String date, String time) {
+                      try {
+                          SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
+                          Date d = f.parse(date + " " + time);
+                          if (d == null) return;
+                          long tm = d.getTime();
+                          if (tm <= System.currentTimeMillis()) {
+                              if (type.equals("长期")) {
+                                  while (tm <= System.currentTimeMillis()) tm += 24L * 3600 * 1000;
+                              } else return;
+                          }
+                          AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                          Intent i = new Intent(c, AlarmRec.class).putExtra("id", id).putExtra("title", title).putExtra("type", type);
+                          PendingIntent pi = PendingIntent.getBroadcast(c, id.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                          if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                              am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, tm, pi);
+                          } else if (Build.VERSION.SDK_INT >= 23) {
+                              am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, tm, pi);
+                          } else {
+                              am.setExact(AlarmManager.RTC_WAKEUP, tm, pi);
+                          }
+                      } catch (Exception e) {}
+                  }
+
+                  static void snooze(Context c, String id, String title, String type) {
+                      AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                      Intent i = new Intent(c, AlarmRec.class).putExtra("id", id).putExtra("title", title).putExtra("type", type);
+                      PendingIntent pi = PendingIntent.getBroadcast(c, id.hashCode() + 999, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      am.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 5 * 60 * 1000, pi);
+                  }
+
+                  static boolean isPending(Context c, String id) {
+                      for (String[] a : load(c)) if (a[0].equals(id)) return a[5].equals("0");
+                      return false;
+                  }
+              }
+
+              public static class AlarmRec extends BroadcastReceiver {
+                  public void onReceive(Context c, Intent i) {
+                      String id = i.getStringExtra("id");
+                      String title = i.getStringExtra("title");
+                      String type = i.getStringExtra("type");
+                      if (id != null && St.isPending(c, id)) {
+                          NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+                          NotificationChannel ch = new NotificationChannel("alarm", "到点闹钟", NotificationManager.IMPORTANCE_HIGH);
+                          ch.enableVibration(true);
+                          ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+                          nm.createNotificationChannel(ch);
+
+                          Intent ai = new Intent(c, AlarmAct.class).putExtra("id", id).putExtra("title", title).putExtra("type", type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                          PendingIntent full = PendingIntent.getActivity(c, id.hashCode(), ai, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                          Notification.Builder b = new Notification.Builder(c, "alarm")
+                                  .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                                  .setContentTitle("⏰ 提醒时间到")
+                                  .setContentText(title)
+                                  .setCategory(Notification.CATEGORY_ALARM)
+                                  .setPriority(Notification.PRIORITY_MAX)
+                                  .setOngoing(true)
+                                  .setFullScreenIntent(full, true)
+                                  .setContentIntent(full);
+                          nm.notify(3000 + Math.abs(id.hashCode() % 1000), b.build());
+                          try {
+                              c.startActivity(ai);
+                          } catch (Exception e) {}
+
+                          if ("长期".equals(type)) {
+                              St.sched(c, id, title, type, new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date(System.currentTimeMillis() + 86400000L)), new SimpleDateFormat("HH:mm", Locale.CHINA).format(new Date(System.currentTimeMillis())));
+                          }
+                      }
+                  }
+              }
+
+              public static class AlarmAct extends Activity {
+                  MediaPlayer mp;
+                  Vibrator vb;
+                  String id, title, type;
+
+                  public void onCreate(Bundle b) {
+                      super.onCreate(b);
+                      if (Build.VERSION.SDK_INT >= 27) {
+                          setShowWhenLocked(true);
+                          setTurnScreenOn(true);
+                      } else {
+                          getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+                      }
+                      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+                      id = getIntent().getStringExtra("id");
+                      title = getIntent().getStringExtra("title");
+                      type = getIntent().getStringExtra("type");
+
+                      LinearLayout l = new LinearLayout(this);
+                      l.setOrientation(LinearLayout.VERTICAL);
+                      l.setPadding(50, 50, 50, 50);
+                      l.setGravity(Gravity.CENTER);
+
+                      TextView tv = new TextView(this);
+                      tv.setText("⏰ 提醒时间到\n\n" + title);
+                      tv.setTextSize(24);
+                      tv.setGravity(Gravity.CENTER);
+                      l.addView(tv);
+
+                      Button done = new Button(this);
+                      done.setText("完成任务");
+                      done.setOnClickListener(v -> {
+                          if (id != null) St.done(this, id, true);
+                          stopAlarm();
+                          finish();
+                      });
+                      l.addView(done);
+
+                      Button snz = new Button(this);
+                      snz.setText("稍后提醒(5分钟)");
+                      snz.setOnClickListener(v -> {
+                          if (id != null) St.snooze(this, id, title, type);
+                          stopAlarm();
+                          finish();
+                      });
+                      l.addView(snz);
+                      setContentView(l);
+
+                      try {
+                          Uri u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                          if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                          mp = MediaPlayer.create(this, u);
+                          if (mp != null) {
+                              mp.setLooping(true);
+                              mp.start();
+                          }
+                      } catch (Exception e) {}
+
+                      vb = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+                      if (vb != null) vb.vibrate(new long[]{0, 1000, 500, 1000}, 0);
+                  }
+
+                  void stopAlarm() {
+                      try {
+                          if (mp != null) {
+                              mp.stop();
+                              mp.release();
+                              mp = null;
+                          }
+                      } catch (Exception e) {}
+                      if (vb != null) vb.cancel();
+                      if (id != null) {
+                          ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(3000 + Math.abs(id.hashCode() % 1000));
+                      }
+                      S.go(this);
+                  }
+
+                  protected void onDestroy() {
+                      stopAlarm();
+                      super.onDestroy();
+                  }
+              }
+
+              public static class S extends Service {
+                  Handler h = new Handler(Looper.getMainLooper());
+                  Runnable r = new Runnable() {
+                      public void run() {
+                          upd();
+                          h.postDelayed(this, 5000);
+                      }
+                  };
+
+                  public static void go(Context c) {
+                      Intent i = new Intent(c, S.class);
+                      if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+                      else c.startService(i);
+                  }
+
+                  public void onCreate() {
+                      super.onCreate();
+                      NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                      nm.createNotificationChannel(new NotificationChannel("p", "未完成常驻提醒", NotificationManager.IMPORTANCE_LOW));
+                      nm.createNotificationChannel(new NotificationChannel("d", "每日打开提醒", NotificationManager.IMPORTANCE_DEFAULT));
+                      nm.createNotificationChannel(new NotificationChannel("alarm", "到点闹钟", NotificationManager.IMPORTANCE_HIGH));
+                      startForeground(1001, build());
+
+                      Calendar c = Calendar.getInstance();
+                      c.set(Calendar.HOUR_OF_DAY, 8);
+                      c.set(Calendar.MINUTE, 0);
+                      c.set(Calendar.SECOND, 0);
+                      if (c.getTimeInMillis() <= System.currentTimeMillis()) c.add(Calendar.DAY_OF_YEAR, 1);
+                      PendingIntent dp = PendingIntent.getForegroundService(this, 2, new Intent(this, S.class).setAction("DAILY"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      ((AlarmManager) getSystemService(ALARM_SERVICE)).setInexactRepeating(AlarmManager.RTC_WAKEUP, c.getTimeInMillis(), AlarmManager.INTERVAL_DAY, dp);
+                      h.post(r);
+                  }
+
+                  public int onStartCommand(Intent i, int f, int id) {
+                      if (i != null) {
+                          String act = i.getAction();
+                          if ("DONE_NEXT".equals(act)) St.nextDone(this);
+                          if ("DAILY".equals(act)) {
+                              PendingIntent op = PendingIntent.getActivity(this, 0, new Intent(this, M.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                              Notification n = new Notification.Builder(this, "d")
+                                      .setSmallIcon(android.R.drawable.ic_dialog_info)
+                                      .setContentTitle("日常提醒")
+                                      .setContentText("点开记录今天要做的事")
+                                      .setContentIntent(op)
+                                      .setAutoCancel(true)
+                                      .build();
+                              ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(2001, n);
+                          }
+                      }
+                      upd();
+                      return START_STICKY;
+                  }
+
+                  Notification build() {
+                      int n = 0;
+                      StringBuilder sb = new StringBuilder();
+                      for (String[] a : St.load(this)) {
+                          if (a[5].equals("0")) {
+                              n++;
+                              if (sb.length() < 80) sb.append(a[1]).append("(").append(a[2]).append(" ").append(a[3]).append(" ").append(a[4]).append(")、");
+                          }
+                      }
+                      PendingIntent op = PendingIntent.getActivity(this, 0, new Intent(this, M.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      PendingIntent dp = PendingIntent.getForegroundService(this, 1, new Intent(this, S.class).setAction("DONE_NEXT"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      return new Notification.Builder(this, "p")
+                              .setSmallIcon(android.R.drawable.ic_dialog_info)
+                              .setContentTitle(n > 0 ? "还有 " + n + " 项未完成" : "今日任务已完成")
+                              .setContentText(n > 0 ? sb.toString() : "打开日常提醒添加新任务")
+                              .setContentIntent(op)
+                              .setOngoing(true)
+                              .addAction(0, "完成下一项", dp)
+                              .build();
+                  }
+
+                  void upd() {
+                      ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(1001, build());
+                  }
+
+                  public IBinder onBind(Intent i) {
+                      return null;
+                  }
+              }
+
+              public static class BootRec extends BroadcastReceiver {
+                  public void onReceive(Context c, Intent i) {
+                      if (i != null && Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())) {
+                          St.schedAll(c);
+                          S.go(c);
+                      }
+                  }
+              }
+          }
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
