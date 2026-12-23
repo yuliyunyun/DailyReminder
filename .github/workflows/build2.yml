@@ -274,7 +274,7 @@ jobs:
               .setPositiveButton("剪贴板导入",(d,w)->{
                 ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 String t="";
-                if(cm!=null&&cm.getPrimaryClip()!=null&&cm.getPrimaryClip().getItemCount()>0)t=cm.getPrimaryClip().getItem(0).coerceToText(this).toString();
+                if(cm!=null&&cm.getPrimaryClip()!=null&&cm.getPrimaryClip().getItemCount()>0)t=cm.getPrimaryClip().getItemAt(0).coerceToText(this).toString();
                 importText(t);
               }).setNeutralButton("选择文本文件",(d,w)->{try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/*"),R_FILE);}catch(Exception e){}})
               .setNegativeButton("取消",null).show();
