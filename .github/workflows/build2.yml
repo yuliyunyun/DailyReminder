@@ -81,7 +81,7 @@ jobs:
           </intent-filter>
           </activity>
           <activity android:name=".M$AlarmAct" android:exported="false" android:launchMode="singleTop"/>
-          <service android:name=".M$S" android:exported="false" android:foregroundServiceType="specialUse">
+          <service android:name=".M$Svc" android:exported="false" android:foregroundServiceType="specialUse">
           <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="reminder"/>
           </service>
           <receiver android:name=".M$AlarmRec" android:exported="false"/>
@@ -540,7 +540,6 @@ jobs:
                 PendingIntent op=PendingIntent.getActivity(this,0,new Intent(this,M.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                 PendingIntent dp=PendingIntent.getBroadcast(this,1,new Intent(this,AlarmRec.class).setAction("DONE_NEXT"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
                 Notification.Builder b=new Notification.Builder(this,"p").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(n>0?"还有 "+n+" 项未完成":"当前没有未完成待办").setContentText(n>0?sb.toString():"到点会响铃/弹窗提醒").setContentIntent(op).setOngoing(true).setOnlyAlertOnce(true);
-                if(Build.VERSION.SDK_INT>=26)b.setSilent(true);
                 if(n>0)b.addAction(0,"完成下一项",dp);
                 return b.build();
               }
